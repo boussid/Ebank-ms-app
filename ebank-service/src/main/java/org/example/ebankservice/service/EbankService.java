@@ -1,7 +1,10 @@
 package org.example.ebankservice.service;
 
 import org.example.ebankservice.entities.BankAccount;
+import org.example.ebankservice.feign.CustomerRestClients;
 import org.example.ebankservice.repository.BankAccountRepository;
+import org.springframework.ai.mcp.annotation.McpTool;
+import org.springframework.ai.mcp.annotation.McpToolParam;
 import org.springframework.stereotype.Service;
 
 import java.util.Date;
@@ -11,21 +14,35 @@ import java.util.UUID;
 @Service
 public class EbankService {
     public BankAccountRepository accountRepository;
+    private CustomerRestClients customerRestClients;
 
-    public EbankService(BankAccountRepository accountRepository) {
+    public EbankService(BankAccountRepository accountRepository, CustomerRestClients customerRestClients) {
+
         this.accountRepository = accountRepository;
+        this.customerRestClients = customerRestClients;
     }
 
+    @McpTool(description = "Get all bank accounts")
     public List<BankAccount> getAllBankAccount() {
         return accountRepository.findAll();
     }
 
-    public BankAccount getBankAccountByID(String id) throws Throwable {
-        return accountRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Account not found"));
+    @McpTool(description = "Get all bank accounts of one customer, using the numeric customer id (1, 2, 3...)")
+    public List<BankAccount> getBankAccountsByCustomerId(@McpToolParam(description = "The numeric customer id") Long customerId) {
+        return accountRepository.findByCustomerId(customerId);
     }
 
-    public BankAccount save(BankAccount bankAccount) {
+    @McpTool(description = "Get one bank account by its account id (a UUID, not a customer id), with its customer")
+    public BankAccount getBankAccountByID(@McpToolParam(description = "The bank account id (UUID)") String id) {
+        BankAccount bankAccount= accountRepository.findById(id)
+                .orElseThrow(() -> new RuntimeException("Account not found"));
+        bankAccount.setCustomer(
+                customerRestClients.getCustmerById(bankAccount.getCustomerId()));
+        return bankAccount;
+    }
+
+    @McpTool(description = "Save a new bank account")
+    public BankAccount save(@McpToolParam(description = "The bank account to save (balance, type, customerId)") BankAccount bankAccount) {
         bankAccount.setId(UUID.randomUUID().toString());
         bankAccount.setCreatedAt(new Date());
         return accountRepository.save(bankAccount);

@@ -20,7 +20,7 @@ public class EbankRestController {
     }
 
     @GetMapping("/accounts/{id}")
-    public BankAccount getBankAccountByID(@PathVariable String id) throws Throwable {
+    public BankAccount getBankAccountByID(@PathVariable String id) {
         return ebankService.getBankAccountByID(id);
     }
 
