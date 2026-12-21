@@ -51,7 +51,7 @@ public class DiscordBot extends ListenerAdapter {
         if (query.isBlank()) return;
         String conversationId = event.getChannel().getId();
         try {
-            String response = ebankAIAgent.chat(query, conversationId);
+            String response = ebankAIAgent.chatPublic(query, "discord-" + conversationId);
             if (response == null || response.isBlank()) response = "JE NE SAIS PAS";
             for (int i = 0; i < response.length(); i += DISCORD_MAX_LENGTH) {
                 event.getChannel()

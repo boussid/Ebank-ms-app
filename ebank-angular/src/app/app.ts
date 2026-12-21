@@ -12,9 +12,12 @@ import { AuthService } from './core/auth.service';
         @if (auth.hasRole('CLIENT')) {
           <a routerLink="/demandes" routerLinkActive="active">Mes demandes</a>
           <a routerLink="/nouvelle" routerLinkActive="active">Demander un crédit</a>
+          <a routerLink="/telegram" routerLinkActive="active">Telegram</a>
         }
         @if (auth.hasRole('CONSEILLER')) {
           <a routerLink="/conseiller" routerLinkActive="active">Tableau de bord</a>
+          <a routerLink="/clients" routerLinkActive="active">Clients et comptes</a>
+          <a routerLink="/assistant" routerLinkActive="active">Assistant</a>
         }
       </nav>
       <span class="user">{{ auth.name }}</span>

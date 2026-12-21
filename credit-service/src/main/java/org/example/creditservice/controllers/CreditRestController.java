@@ -1,5 +1,6 @@
 package org.example.creditservice.controllers;
 
+import org.example.creditservice.config.CurrentCustomer;
 import org.example.creditservice.dto.CreditDecision;
 import org.example.creditservice.dto.CreditResponse;
 import org.example.creditservice.dto.CreditStats;
@@ -9,7 +10,6 @@ import org.example.creditservice.entities.CreditStatus;
 import org.example.creditservice.service.CreditService;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
@@ -33,17 +33,17 @@ public class CreditRestController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public CreditResponse submit(@AuthenticationPrincipal Jwt jwt, @RequestBody CreditSubmission submission) {
-        return CreditResponse.from(creditService.submit(customerId(jwt), submission, CreditChannel.ANGULAR));
+        return CreditResponse.from(creditService.submit(CurrentCustomer.id(jwt), submission, CreditChannel.ANGULAR));
     }
 
     @GetMapping("/mine")
     public List<CreditResponse> mine(@AuthenticationPrincipal Jwt jwt) {
-        return creditService.findForCustomer(customerId(jwt)).stream().map(CreditResponse::from).toList();
+        return creditService.findForCustomer(CurrentCustomer.id(jwt)).stream().map(CreditResponse::from).toList();
     }
 
     @GetMapping("/mine/{reference}")
     public CreditResponse mine(@AuthenticationPrincipal Jwt jwt, @PathVariable String reference) {
-        return CreditResponse.from(creditService.findForCustomer(customerId(jwt), reference));
+        return CreditResponse.from(creditService.findForCustomer(CurrentCustomer.id(jwt), reference));
     }
 
     // ----- Conseiller -----
@@ -62,13 +62,5 @@ public class CreditRestController {
     public CreditStats stats(@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                              @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
         return creditService.stats(from, to);
-    }
-
-    /** Identité vérifiée : elle vient du jeton signé par Keycloak, jamais de la requête. */
-    private static Long customerId(Jwt jwt) {
-        if (jwt.getClaim("customer_id") instanceof Number id) {
-            return id.longValue();
-        }
-        throw new AccessDeniedException("Ce compte n'est rattaché à aucun client");
     }
 }

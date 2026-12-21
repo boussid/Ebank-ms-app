@@ -1,4 +1,4 @@
 export const config = {
-  apiUrl: 'http://localhost:8888/CREDIT-SERVICE/credits',
+  gatewayUrl: 'http://localhost:8888',
   keycloak: { url: 'http://localhost:8180', realm: 'ebank', clientId: 'ebank-angular' },
 };

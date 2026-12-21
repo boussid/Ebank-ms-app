@@ -28,12 +28,15 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
+                        .dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.ASYNC).permitAll()
                         .requestMatchers("/actuator/health", "/actuator/info", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers(HttpMethod.POST, "/credits").hasRole("CLIENT")
                         .requestMatchers(HttpMethod.GET, "/credits/mine", "/credits/mine/*").hasRole("CLIENT")
                         .requestMatchers(HttpMethod.GET, "/credits", "/credits/stats").hasRole("CONSEILLER")
                         .requestMatchers(HttpMethod.POST, "/credits/*/decision").hasRole("CONSEILLER")
+                        .requestMatchers("/telegram/**").hasRole("CLIENT")
+                        // Outils MCP : seul le compte de service du bot y a accès
+                        .requestMatchers("/mcp", "/mcp/**").hasRole("BOT")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))
                 .build();

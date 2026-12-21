@@ -7,8 +7,10 @@ import org.example.creditservice.dto.CreditSubmission;
 import org.example.creditservice.entities.CreditChannel;
 import org.example.creditservice.entities.CreditRequest;
 import org.example.creditservice.entities.CreditStatus;
+import org.example.creditservice.mcp.CreditMcpTools;
 import org.example.creditservice.repository.CreditRequestRepository;
 import org.example.creditservice.service.CreditService;
+import org.example.creditservice.service.TelegramLinkService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -46,6 +48,10 @@ class CreditServiceApplicationTests {
     CreditService service;
     @Autowired
     CreditRequestRepository repository;
+    @Autowired
+    CreditMcpTools tools;
+    @Autowired
+    TelegramLinkService links;
     @Autowired
     MutableClock clock;
     @Autowired
@@ -147,6 +153,44 @@ class CreditServiceApplicationTests {
     void unConseillerNePeutPasDeposer() throws Exception {
         mvc.perform(post("/credits").with(conseiller()).contentType(MediaType.APPLICATION_JSON)
                 .content("{\"amount\":20000,\"durationMonths\":24}")).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void depotTelegramRattacheAuClientQuiACreeLeCode() throws Exception {
+        long chat = 555L;
+        assertFalse(tools.deposerDemandeCredit(chat, new BigDecimal("30000"), 24).success());
+        assertEquals(0, repository.count());
+
+        String code = links.createCode(2L).getCode();
+        assertTrue(tools.lierCompteTelegram(chat, code.toLowerCase()).success());
+        assertFalse(tools.lierCompteTelegram(777L, code).success(), "le code ne sert qu'une fois");
+
+        assertTrue(tools.deposerDemandeCredit(chat, new BigDecimal("30000"), 24).success());
+        CreditRequest saved = repository.findAll().getFirst();
+        assertEquals(2L, saved.getCustomerId());
+        assertEquals(CreditChannel.TELEGRAM, saved.getChannel());
+        assertTrue(tools.suivreDemandesCredit(chat).message().contains(saved.getReference()));
+        mvc.perform(get("/credits/mine/" + saved.getReference()).with(client(2))).andExpect(status().isOk());
+        assertFalse(tools.deposerDemandeCredit(chat, new BigDecimal("5"), 24).success());
+
+        links.unlink(2L);
+        assertFalse(tools.suivreDemandesCredit(chat).success());
+    }
+
+    @Test
+    void unCodeExpireEstRefuse() {
+        String code = links.createCode(2L).getCode();
+        clock.advance(Duration.ofMinutes(11));
+        assertFalse(tools.lierCompteTelegram(555L, code).success());
+    }
+
+    @Test
+    void lesOutilsMcpSontReservesAuBot() throws Exception {
+        mvc.perform(post("/mcp").contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/mcp").with(client(1)).contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isForbidden());
+        mvc.perform(post("/mcp").with(conseiller()).contentType(MediaType.APPLICATION_JSON).content("{}")).andExpect(status().isForbidden());
+        mvc.perform(post("/telegram/link-code").with(conseiller())).andExpect(status().isForbidden());
+        mvc.perform(post("/telegram/link-code").with(client(1))).andExpect(status().isOk());
     }
 
     private static RequestPostProcessor client(long customerId) {

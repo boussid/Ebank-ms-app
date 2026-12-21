@@ -13,6 +13,10 @@
       {
         "name": "CONSEILLER",
         "description": "Traite les demandes et consulte le tableau de bord"
+      },
+      {
+        "name": "BOT",
+        "description": "Compte de service du chatbot : appelle les outils MCP de credit-service"
       }
     ]
   },
@@ -92,6 +96,29 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "ebank-bot",
+      "name": "Chatbot Telegram (compte de service)",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "ebank-bot-dev-secret",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "protocolMappers": [
+        {
+          "name": "realm-roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "claim.name": "realm_access.roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "access.token.claim": "true"
+          }
+        }
+      ]
     }
   ],
   "users": [
@@ -157,6 +184,14 @@
       ],
       "realmRoles": [
         "CONSEILLER"
+      ]
+    },
+    {
+      "username": "service-account-ebank-bot",
+      "enabled": true,
+      "serviceAccountClientId": "ebank-bot",
+      "realmRoles": [
+        "BOT"
       ]
     }
   ],
