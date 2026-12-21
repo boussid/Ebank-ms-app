@@ -1,0 +1,159 @@
+package org.example.creditservice;
+
+import org.example.creditservice.dto.CreditDecision;
+import org.example.creditservice.dto.CreditStats;
+import org.example.creditservice.dto.CreditSubmission;
+import org.example.creditservice.entities.CreditChannel;
+import org.example.creditservice.entities.CreditRequest;
+import org.example.creditservice.entities.CreditStatus;
+import org.example.creditservice.repository.CreditRequestRepository;
+import org.example.creditservice.service.CreditService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(properties = {"eureka.client.enabled=false", "spring.datasource.url=jdbc:h2:mem:credit-test"})
+class CreditServiceApplicationTests {
+    @Autowired
+    CreditService service;
+    @Autowired
+    CreditRequestRepository repository;
+    @Autowired
+    MutableClock clock;
+    @Autowired
+    WebApplicationContext context;
+    MockMvc mvc;
+
+    @BeforeEach
+    void setUp() {
+        repository.deleteAll();
+        clock.now = Instant.parse("2026-12-01T10:00:00Z");
+        mvc = MockMvcBuilders.webAppContextSetup(context).build();
+    }
+
+    @Test
+    void depotRecoitReferenceEtStatutEnAttente() throws Exception {
+        mvc.perform(post("/credits").header("X-Customer-Id", 1).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":20000,\"durationMonths\":24}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.reference").isNotEmpty())
+                .andExpect(jsonPath("$.status").value("EN_ATTENTE"))
+                .andExpect(jsonPath("$.channel").value("ANGULAR"));
+        assertEquals(1, repository.count());
+    }
+
+    @Test
+    void depotInvalideEstRefuseEtNonEnregistre() throws Exception {
+        for (String body : new String[]{"{\"amount\":-5,\"durationMonths\":24}", "{\"durationMonths\":24}",
+                "{\"amount\":20000,\"durationMonths\":1}", "{\"amount\":20000.123,\"durationMonths\":24}"}) {
+            mvc.perform(post("/credits").header("X-Customer-Id", 1).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+        }
+        mvc.perform(post("/credits").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"amount\":20000,\"durationMonths\":24}")).andExpect(status().isBadRequest());
+        assertEquals(0, repository.count());
+    }
+
+    @Test
+    void unClientNeVoitQueSesDemandes() throws Exception {
+        String reference = submit(1L, CreditChannel.TELEGRAM).getReference();
+        mvc.perform(get("/credits/mine/" + reference).header("X-Customer-Id", 1)).andExpect(status().isOk());
+        mvc.perform(get("/credits/mine/" + reference).header("X-Customer-Id", 2)).andExpect(status().isNotFound());
+        mvc.perform(get("/credits/mine").header("X-Customer-Id", 2)).andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void uneDemandeTraiteeConserveSaDecision() throws Exception {
+        String url = "/credits/" + submit(1L, CreditChannel.ANGULAR).getReference() + "/decision";
+        mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"ACCEPTEE\",\"reason\":\" \"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"EN_ATTENTE\",\"reason\":\"x\"}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"ACCEPTEE\",\"reason\":\"Dossier solide\"}"))
+                .andExpect(status().isOk());
+        mvc.perform(post(url).contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"REFUSEE\",\"reason\":\"Autre avis\"}"))
+                .andExpect(status().isConflict());
+
+        CreditRequest saved = repository.findAll().getFirst();
+        assertEquals(CreditStatus.ACCEPTEE, saved.getStatus());
+        assertEquals("Dossier solide", saved.getDecisionReason());
+        assertNotNull(saved.getDecidedAt());
+    }
+
+    @Test
+    void statistiquesDesDeuxCanauxAvecPeriode() throws Exception {
+        String accepted = submit(1L, CreditChannel.ANGULAR).getReference();
+        String refused = submit(1L, CreditChannel.TELEGRAM).getReference();
+        clock.advance(Duration.ofHours(1));
+        service.decide(accepted, new CreditDecision(CreditStatus.ACCEPTEE, "ok"));
+        clock.advance(Duration.ofHours(2));
+        service.decide(refused, new CreditDecision(CreditStatus.REFUSEE, "non"));
+        clock.advance(Duration.ofDays(10));
+        submit(2L, CreditChannel.TELEGRAM);
+
+        assertEquals(new CreditStats(1, 1, 1, 7200.0), service.stats(null, null));
+        assertEquals(new CreditStats(0, 1, 1, 7200.0), service.stats(LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 1)));
+        assertEquals(new CreditStats(1, 0, 0, null), service.stats(LocalDate.of(2026, 12, 2), null));
+        mvc.perform(get("/credits/stats?from=2026-12-01&to=2026-12-31"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.pending").value(1));
+        mvc.perform(get("/credits?status=EN_ATTENTE")).andExpect(jsonPath("$.length()").value(1));
+    }
+
+    private CreditRequest submit(Long customerId, CreditChannel channel) {
+        return service.submit(customerId, new CreditSubmission(new BigDecimal("20000"), 24), channel);
+    }
+
+    static class MutableClock extends Clock {
+        Instant now = Instant.EPOCH;
+
+        void advance(Duration duration) {
+            now = now.plus(duration);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+    }
+
+    @TestConfiguration
+    static class TestClock {
+        @Bean
+        @Primary
+        MutableClock mutableClock() {
+            return new MutableClock();
+        }
+    }
+}
