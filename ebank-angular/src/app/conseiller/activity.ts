@@ -1,7 +1,7 @@
 import { DecimalPipe } from '@angular/common';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { BankService, OperationStats } from '../core/bank.service';
+import { BankService, OperationStats, SimulationStatus } from '../core/bank.service';
 import { errorMessage } from '../core/credit.service';
 
 @Component({
@@ -13,6 +13,18 @@ import { errorMessage } from '../core/credit.service';
       <span class="live" [class.on]="live()" role="status">{{ live() ? 'En direct' : 'Connexion…' }}</span>
     </div>
     <p class="muted">Calculé par analytics-service (Kafka Streams) à partir des opérations publiées par ebank-service.</p>
+    <div class="actions simulation">
+      <button type="button" [class.secondary]="!simulation()?.running" (click)="toggleSimulation()" [disabled]="switching()">
+        {{ simulation()?.running ? 'Arrêter la simulation' : 'Simuler des opérations' }}
+      </button>
+      <span class="muted" role="status">
+        @if (simulation()?.running) {
+          Une opération aléatoire toutes les 2 s ({{ simulation()?.generated }} enregistrée(s)), arrêt automatique après 3 min.
+        } @else {
+          Ou saisissez une opération dans le menu Opérations.
+        }
+      </span>
+    </div>
     <div class="filters">
       <label>Du <input type="date" [ngModel]="from()" (ngModelChange)="from.set($event ?? ''); load()" /></label>
       <label>au <input type="date" [ngModel]="to()" (ngModelChange)="to.set($event ?? ''); load()" /></label>
@@ -82,6 +94,8 @@ export class Activity {
   readonly live = signal(false);
   readonly updatedAt = signal('');
   readonly flashed = signal('');
+  readonly simulation = signal<SimulationStatus | null>(null);
+  readonly switching = signal(false);
   private pending: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
@@ -99,6 +113,24 @@ export class Activity {
     });
   }
 
+  toggleSimulation(): void {
+    this.switching.set(true);
+    this.bank.setSimulation(!this.simulation()?.running).subscribe({
+      next: (status) => {
+        this.simulation.set(status);
+        this.switching.set(false);
+      },
+      error: (e) => {
+        this.switching.set(false);
+        this.error.set(errorMessage(e));
+      },
+    });
+  }
+
+  private refreshSimulation(): void {
+    this.bank.simulation().subscribe({ next: (status) => this.simulation.set(status), error: () => {} });
+  }
+
   /** Regroupe les rafales d'événements en un seul rechargement. */
   private scheduleReload(): void {
     clearTimeout(this.pending);
@@ -106,6 +138,7 @@ export class Activity {
   }
 
   load(): void {
+    this.refreshSimulation();
     const before = this.stats();
     this.bank.stats(this.from(), this.to()).subscribe({
       next: (stats) => {

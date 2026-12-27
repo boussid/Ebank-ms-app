@@ -77,3 +77,4 @@ td.amount, th.amount { white-space: nowrap; }
   table { font-size: 0.875rem; }
   th, td { padding-right: 0.5rem; }
 }
+.actions.simulation { align-items: center; margin: 0.5rem 0 1rem; }

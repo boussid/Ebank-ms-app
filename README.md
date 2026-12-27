@@ -98,6 +98,7 @@ Deux comptes de service sont aussi créés : `ebank-bot` (rôle BOT, appels MCP)
 2. Dans un second onglet, menu *Opérations* : choisir un compte, enregistrer un crédit puis un débit.
 3. Le premier onglet se met à jour seul : nombre d'opérations, totaux des débits et des crédits par compte et par jour. Les filtres de dates limitent la période.
 4. Un débit supérieur au solde est refusé (« Solde insuffisant »).
+5. Pour une démo plus vivante : bouton **Simuler des opérations** sur la page *Activité*. ebank-service enregistre une opération aléatoire toutes les 2 secondes (mêmes règles, même publication Kafka) et s'arrête seul après 3 minutes, ou avec **Arrêter la simulation**.
 
 ### 4. Relevés mensuels (Spring Batch)
 
@@ -108,10 +109,57 @@ Deux comptes de service sont aussi créés : `ebank-bot` (rôle BOT, appels MCP)
 
 Le job tourne aussi seul le 1er de chaque mois à 3 h pour le mois précédent.
 
-### 5. Sécurité
+### 5. Sécurité (PowerShell)
 
-- Sans jeton, chaque service répond 401, même appelé directement sans passer par la gateway (par exemple http://localhost:8057/accounts).
-- Avec le jeton d'adam, les pages et API du conseiller répondent 403.
+Chaque service vérifie lui-même le jeton : passer à côté de la gateway ne donne aucun droit.
+Copiez ces lignes dans PowerShell, services lancés. La fonction `Test-Api` affiche le code HTTP obtenu.
+
+```powershell
+# Jeton d'un utilisateur de démonstration (client "ebank-demo", réservé aux tests en local)
+function Get-Token($user, $password) {
+  (Invoke-RestMethod -Method Post "http://localhost:8180/realms/ebank/protocol/openid-connect/token" `
+    -Body @{ grant_type = "password"; client_id = "ebank-demo"; username = $user; password = $password }).access_token
+}
+
+# Affiche le code HTTP d'un appel (200, 401, 403, 404...)
+function Test-Api($method, $url, $token) {
+  $headers = @{}
+  if ($token) { $headers.Authorization = "Bearer $token" }
+  try {
+    $r = Invoke-WebRequest -Method $method -Uri $url -Headers $headers -UseBasicParsing
+    "$($r.StatusCode)  $method $url"
+  } catch {
+    "$([int]$_.Exception.Response.StatusCode)  $method $url"
+  }
+}
+
+$adam = Get-Token "adam" "adam123"
+$conseiller = Get-Token "conseiller" "conseiller123"
+```
+
+| Commande | Résultat attendu | Ce que ça prouve |
+|---|---|---|
+| `Test-Api GET http://localhost:8888/EBANK-SERVICE/accounts` | **401** | Sans jeton, la gateway refuse |
+| `Test-Api GET http://localhost:8057/accounts` | **401** | Appeler ebank-service en direct ne contourne pas la sécurité |
+| `Test-Api GET http://localhost:8056/customers` | **401** | Pareil pour customer-service |
+| `Test-Api GET http://localhost:8888/EBANK-SERVICE/accounts $adam` | **403** | Un client ne voit pas les comptes de la banque |
+| `Test-Api GET http://localhost:8888/ANALYTICS-SERVICE/stats $adam` | **403** | Le tableau de bord est réservé au conseiller |
+| `Test-Api POST "http://localhost:8888/STATEMENT-SERVICE/statements/generate?month=2026-11" $adam` | **403** | Un client ne lance pas le batch |
+| `Test-Api GET http://localhost:8057/statement-data?month=2026-11 $conseiller` | **403** | Seul le compte de service BATCH lit les opérations du mois |
+| `Test-Api POST http://localhost:8059/mcp $conseiller` | **403** | Les outils MCP sont réservés au compte de service du bot |
+| `Test-Api GET http://localhost:8888/EBANK-SERVICE/accounts $conseiller` | **200** | Le conseiller, lui, a accès |
+
+Un client ne peut pas lire le relevé d'un autre client (le service répond 404, sans dire que le relevé existe) :
+
+```powershell
+# Un relevé du client n° 1 (pas adam, qui est le client n° 2)
+$autre = (Invoke-RestMethod "http://localhost:8888/STATEMENT-SERVICE/statements?month=2026-11" `
+  -Headers @{ Authorization = "Bearer $conseiller" }) | Where-Object { $_.customerId -ne 2 } | Select-Object -First 1
+Test-Api GET "http://localhost:8888/STATEMENT-SERVICE/statements/$($autre.id)" $adam          # 404
+Test-Api GET "http://localhost:8888/STATEMENT-SERVICE/statements/$($autre.id)" $conseiller    # 200
+```
+
+Les jetons durent 5 minutes : relancez les deux lignes `Get-Token` si vous obtenez 401 avec un jeton.
 
 ## Tests
 

@@ -69,6 +69,12 @@ export interface StatementDetail {
   lines: StatementLine[];
 }
 
+export interface SimulationStatus {
+  running: boolean;
+  generated: number;
+  stopsAt: string | null;
+}
+
 export interface JobResult {
   month: string;
   status: string;
@@ -173,6 +179,14 @@ export class BankService {
       clearTimeout(retry);
       controller?.abort();
     };
+  }
+
+  simulation(): Observable<SimulationStatus> {
+    return this.http.get<SimulationStatus>(`${ebankUrl}/simulation`);
+  }
+
+  setSimulation(running: boolean): Observable<SimulationStatus> {
+    return this.http.post<SimulationStatus>(`${ebankUrl}/simulation/${running ? 'start' : 'stop'}`, null);
   }
 
   generateStatements(month: string): Observable<JobResult> {

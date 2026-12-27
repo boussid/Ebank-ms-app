@@ -32,6 +32,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/statement-data").hasRole("BATCH")
                         .requestMatchers(HttpMethod.GET, "/accounts", "/accounts/**").hasRole("CONSEILLER")
                         .requestMatchers(HttpMethod.POST, "/accounts", "/accounts/*/operations").hasRole("CONSEILLER")
+                        .requestMatchers(HttpMethod.GET, "/simulation").hasRole("CONSEILLER")
+                        .requestMatchers(HttpMethod.POST, "/simulation/start", "/simulation/stop").hasRole("CONSEILLER")
                         // Outils MCP : seul le compte de service du bot y a accès
                         .requestMatchers("/mcp", "/mcp/**").hasRole("BOT")
                         .anyRequest().denyAll())

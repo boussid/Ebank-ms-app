@@ -124,6 +124,20 @@ class EbankServiceApplicationTests {
         mvc.perform(get("/accounts").with(role("CONSEILLER"))).andExpect(status().isOk());
     }
 
+    @Test
+    void laSimulationEnregistreDesOperationsPublieesDansKafka() throws Exception {
+        mvc.perform(post("/simulation/start").with(role("CLIENT"))).andExpect(status().isForbidden());
+        mvc.perform(post("/simulation/start").with(role("CONSEILLER")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.running").value(true));
+        verify(kafka, timeout(5000).atLeast(2)).send(eq("bank-operations"), eq(accountId), anyString());
+        mvc.perform(post("/simulation/stop").with(role("CONSEILLER")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.running").value(false));
+        long count = operationRepository.count();
+        org.junit.jupiter.api.Assertions.assertTrue(count >= 2);
+        Thread.sleep(2500);
+        assertEquals(count, operationRepository.count());
+    }
+
     private static RequestPostProcessor role(String role) {
         return jwt().authorities(new SimpleGrantedAuthority("ROLE_" + role));
     }

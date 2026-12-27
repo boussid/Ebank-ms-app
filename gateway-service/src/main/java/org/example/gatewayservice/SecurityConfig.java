@@ -33,9 +33,10 @@ public class SecurityConfig {
                 .authorizeExchange(auth -> auth
                         .pathMatchers("/actuator/health").permitAll()
                         .pathMatchers("/CREDIT-SERVICE/credits/**", "/CREDIT-SERVICE/telegram/**").hasAnyRole("CLIENT", "CONSEILLER")
-                        .pathMatchers(HttpMethod.GET, "/CUSTOMER-SERVICE/customers/**", "/EBANK-SERVICE/accounts/**", "/EBANK-BOT/chat",
+                        .pathMatchers(HttpMethod.GET, "/CUSTOMER-SERVICE/customers/**", "/EBANK-SERVICE/accounts/**", "/EBANK-SERVICE/simulation", "/EBANK-BOT/chat",
                                 "/ANALYTICS-SERVICE/stats", "/ANALYTICS-SERVICE/stats/stream").hasRole("CONSEILLER")
-                        .pathMatchers(HttpMethod.POST, "/EBANK-SERVICE/accounts/*/operations", "/STATEMENT-SERVICE/statements/generate").hasRole("CONSEILLER")
+                        .pathMatchers(HttpMethod.POST, "/EBANK-SERVICE/accounts/*/operations", "/EBANK-SERVICE/simulation/start",
+                                "/EBANK-SERVICE/simulation/stop", "/STATEMENT-SERVICE/statements/generate").hasRole("CONSEILLER")
                         // Relevés : le service vérifie que le client ne lit que les siens
                         .pathMatchers(HttpMethod.GET, "/STATEMENT-SERVICE/statements", "/STATEMENT-SERVICE/statements/**").hasAnyRole("CLIENT", "CONSEILLER")
                         .anyExchange().denyAll())
