@@ -17,6 +17,10 @@
       {
         "name": "BOT",
         "description": "Compte de service du chatbot : appelle les outils MCP de credit-service"
+      },
+      {
+        "name": "BATCH",
+        "description": "Compte de service des relevés : lit les opérations du mois dans ebank-service"
       }
     ]
   },
@@ -119,6 +123,29 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "statement-service",
+      "name": "Relevés mensuels (compte de service)",
+      "enabled": true,
+      "publicClient": false,
+      "secret": "statement-service-dev-secret",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "protocolMappers": [
+        {
+          "name": "realm-roles",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "claim.name": "realm_access.roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "access.token.claim": "true"
+          }
+        }
+      ]
     }
   ],
   "users": [
@@ -192,6 +219,14 @@
       "serviceAccountClientId": "ebank-bot",
       "realmRoles": [
         "BOT"
+      ]
+    },
+    {
+      "username": "service-account-statement-service",
+      "enabled": true,
+      "serviceAccountClientId": "statement-service",
+      "realmRoles": [
+        "BATCH"
       ]
     }
   ],

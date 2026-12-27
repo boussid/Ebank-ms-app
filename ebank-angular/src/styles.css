@@ -55,3 +55,25 @@ th, td { text-align: left; padding: 0.4rem 0.75rem 0.4rem 0; border-top: 1px sol
 th { color: var(--muted); font-weight: 600; }
 .amount { text-align: right; padding-right: 0; font-variant-numeric: tabular-nums; }
 .message { white-space: pre-wrap; }
+.ok { color: var(--green); }
+.debit { color: var(--red); }
+.spaced { margin-top: 2rem; }
+fieldset { border: 0; padding: 0; margin: 0.75rem 0 0; }
+legend { font-weight: 600; padding: 0; }
+label.inline { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0.4rem 1.25rem 0 0; font-weight: 400; }
+label.inline input { width: auto; margin: 0; }
+select#account { display: block; width: 100%; margin: 0.25rem 0 1.25rem; }
+.summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 0.5rem 1rem; }
+.summary dd { margin: 0; }
+.live { font-weight: 600; padding: 0.15rem 0.6rem; border-radius: 4px; color: var(--amber); background: #fbf0d6; }
+.live.on { color: var(--green); background: #dff1e8; }
+.live.on::before { content: '● '; }
+tr.flash td { animation: flash 2s ease-out; }
+@keyframes flash { from { background: #dff1e8; } to { background: transparent; } }
+@media (prefers-reduced-motion: reduce) { tr.flash td { animation: none; } }
+td.amount, th.amount { white-space: nowrap; }
+@media (max-width: 36rem) {
+  main { padding: 1.25rem 0.75rem 3rem; }
+  table { font-size: 0.875rem; }
+  th, td { padding-right: 0.5rem; }
+}

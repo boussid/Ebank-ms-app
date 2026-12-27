@@ -1,11 +1,11 @@
 package org.example.ebankservice.entities;
 
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Transient;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import jakarta.persistence.*;
 import lombok.*;
 import org.example.ebankservice.model.Customer;
 
+import java.math.BigDecimal;
 import java.util.Date;
 
 @Entity
@@ -18,9 +18,14 @@ public class BankAccount {
     @Id
     private String id;
     private Date createdAt;
-    private double balance;
+    @Column(precision = 15, scale = 2)
+    private BigDecimal balance;
     private String type;
     private long customerId;
     @Transient
     private Customer customer;
+    // Empêche deux opérations simultanées de calculer un solde à partir de la même valeur
+    @Version
+    @JsonIgnore
+    private Long version;
 }

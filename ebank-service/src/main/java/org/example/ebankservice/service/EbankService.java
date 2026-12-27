@@ -35,7 +35,7 @@ public class EbankService {
     @McpTool(description = "Get one bank account by its account id (a UUID, not a customer id), with its customer")
     public BankAccount getBankAccountByID(@McpToolParam(description = "The bank account id (UUID)") String id) {
         BankAccount bankAccount= accountRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Account not found"));
+                .orElseThrow(() -> new AccountNotFoundException(id));
         bankAccount.setCustomer(
                 customerRestClients.getCustmerById(bankAccount.getCustomerId()));
         return bankAccount;
@@ -43,7 +43,11 @@ public class EbankService {
 
     @McpTool(description = "Save a new bank account")
     public BankAccount save(@McpToolParam(description = "The bank account to save (balance, type, customerId)") BankAccount bankAccount) {
+        if (bankAccount.getBalance() == null || bankAccount.getBalance().signum() < 0) {
+            throw new IllegalArgumentException("Le solde initial doit être positif ou nul");
+        }
         bankAccount.setId(UUID.randomUUID().toString());
+        bankAccount.setVersion(null);
         bankAccount.setCreatedAt(new Date());
         return accountRepository.save(bankAccount);
     }

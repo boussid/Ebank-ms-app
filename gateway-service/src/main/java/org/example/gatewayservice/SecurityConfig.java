@@ -33,7 +33,11 @@ public class SecurityConfig {
                 .authorizeExchange(auth -> auth
                         .pathMatchers("/actuator/health").permitAll()
                         .pathMatchers("/CREDIT-SERVICE/credits/**", "/CREDIT-SERVICE/telegram/**").hasAnyRole("CLIENT", "CONSEILLER")
-                        .pathMatchers(HttpMethod.GET, "/CUSTOMER-SERVICE/customers/**", "/EBANK-SERVICE/accounts/**", "/EBANK-BOT/chat").hasRole("CONSEILLER")
+                        .pathMatchers(HttpMethod.GET, "/CUSTOMER-SERVICE/customers/**", "/EBANK-SERVICE/accounts/**", "/EBANK-BOT/chat",
+                                "/ANALYTICS-SERVICE/stats", "/ANALYTICS-SERVICE/stats/stream").hasRole("CONSEILLER")
+                        .pathMatchers(HttpMethod.POST, "/EBANK-SERVICE/accounts/*/operations", "/STATEMENT-SERVICE/statements/generate").hasRole("CONSEILLER")
+                        // Relevés : le service vérifie que le client ne lit que les siens
+                        .pathMatchers(HttpMethod.GET, "/STATEMENT-SERVICE/statements", "/STATEMENT-SERVICE/statements/**").hasAnyRole("CLIENT", "CONSEILLER")
                         .anyExchange().denyAll())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt ->
                         jwt.jwtAuthenticationConverter(new ReactiveJwtAuthenticationConverterAdapter(converter))))
@@ -45,7 +49,8 @@ public class SecurityConfig {
         CorsConfiguration cors = new CorsConfiguration();
         cors.setAllowedOrigins(List.of("http://localhost:4200"));
         cors.setAllowedMethods(List.of("GET", "POST", "DELETE"));
-        cors.setAllowedHeaders(List.of("Authorization", "Content-Type"));
+        cors.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
+        cors.setExposedHeaders(List.of("Content-Disposition"));
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", cors);
         return source;
